@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <style>
+    body { margin: 0; overflow: hidden; background: #87CEEB; }
+    canvas { display: block; }
+    #info { position: absolute; top: 10px; left: 10px; color: white; font-family: sans-serif; text-shadow: 1px 1px 2px black; }
+  </style>
+</head>
+<body>
+
+<div id="info">^o^</div>
+<canvas id="gameCanvas"></canvas>
+
+<script>
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+
+  const player = {
+    x: 50, y: 300, width: 30, height: 30,
+    color: "#ffed00", dx: 0, dy: 0,
+    speed: 6, jumpForce: 14, grounded: false
+  };
+
+  // カメラの変数
+  let cameraX = 0;
+
+  const platforms = [
+    { x: 0, y: 500, width: 300, height: 40, type: "floor" },
+    { x: 350, y: 500, width: 100, height: 20, type: "lava" },
+    // ★青い動く床を 600 から 500 に近づけて、範囲(range)も少し広げたぜ
+    { x: 500, y: 400, width: 150, height: 20, type: "moving", range: 120, startX: 500 },
+    { x: 900, y: 300, width: 100, height: 20, type: "blink" },
+    { x: 1100, y: 400, width: 100, height: 20, type: "blink" },
+    { x: 1300, y: 300, width: 200, height: 20, type: "floor" },
+    { x: 1550, y: 450, width: 500, height: 20, type: "lava" },
+    { x: 1700, y: 350, width: 100, height: 20, type: "moving", range: 150, startX: 1700 },
+    { x: 2200, y: 320, width: 150, height: 30, type: "goal" }
+  ];
+
+  const gravity = 0.7;
+  const keys = {};
+
+  window.addEventListener("keydown", e => keys[e.code] = true);
+  window.addEventListener("keyup", e => keys[e.code] = false);
+
+  function update() {
+    if (keys["ArrowRight"]) player.dx = player.speed;
+    else if (keys["ArrowLeft"]) player.dx = -player.speed;
+    else player.dx = 0;
+
+    if (keys["Space"] && player.grounded) {
+      player.dy = -player.jumpForce;
+      player.grounded = false;
+    }
+
+    player.dy += gravity;
+    player.x += player.dx;
+    player.y += player.dy;
+
+    // ★カメラの更新：プレイヤーを画面の真ん中付近に保つ
+    cameraX = player.x - canvas.width / 3;
+
+    if (player.y > canvas.height + 500) resetPlayer();
+
+    player.grounded = false;
+    
+    // 消える足場のタイマー（1.5秒ごとに切り替わる）
+    const isVisible = Math.floor(Date.now() / 1500) % 2 === 0;
+
+    for (let plat of platforms) {
+      if (plat.type === "moving") {
+        const lastX = plat.x;
+        plat.x = plat.startX + Math.sin(Date.now() / 500) * plat.range;
+        if (player.grounded && player.y + player.height === plat.y) player.x += (plat.x - lastX);
+      }
+
+      // 消えてる時は判定を無視
+      if (plat.type === "blink" && !isVisible) continue;
+
+      if (player.x < plat.x + plat.width && 
+          player.x + player.width > plat.x &&
+          player.y + player.height <= plat.y + 20 && 
+          player.y + player.height + player.dy >= plat.y) {
+        
+        if (plat.type === "lava") { resetPlayer(); return; }
+        if (plat.type === "goal") { alert("🏁 GOAL!!! 次のステージへ…（まだないけど）"); resetPlayer(); return; }
+
+        player.y = plat.y - player.height;
+        player.dy = 0;
+        player.grounded = true;
+      }
+    }
+
+    draw();
+    requestAnimationFrame(update);
+  }
+
+  function resetPlayer() {
+    player.x = 50; player.y = 300; player.dy = 0;
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // ★カメラの移動を適用
+    ctx.save();
+    ctx.translate(-cameraX, 0);
+
+    const isVisible = Math.floor(Date.now() / 1500) % 2 === 0;
+
+    for (let plat of platforms) {
+      if (plat.type === "lava") ctx.fillStyle = "#ff0000";
+      else if (plat.type === "moving") ctx.fillStyle = "#00ffff";
+      else if (plat.type === "goal") ctx.fillStyle = "#ffff00";
+      else if (plat.type === "blink") {
+        ctx.fillStyle = isVisible ? "rgba(255, 255, 255, 0.8)" : "rgba(255, 255, 255, 0.1)";
+      }
+      else ctx.fillStyle = "#8B4513";
+      
+      ctx.fillRect(plat.x, plat.y, plat.width, plat.height);
+    }
+
+    ctx.fillStyle = player.color;
+    ctx.fillRect(player.x, player.y, player.width, player.height);
+
+    ctx.restore();
+  }
+
+  update();
+</script>
+</body>
+</html>
